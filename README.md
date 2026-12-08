@@ -1,87 +1,74 @@
-# RoboSAPIENS-Day2Night: Day-to-Night Image Translation
+# RoboSAPIENS / INTO-CPS — Day-to-Night Image Translation via Inverse Rendering
 
-RoboSAPIENS-Day2Night presents an open-source tool for **unpaired day-to-night image-to-image translation using inverse rendering**, based on the work *Enhancing Unpaired Day-to-Night Image-to-Image Translation via Inverse Rendering* by Stefanos Pasios and Nikos Nikolaidis (EUSIPCO 2026). It generates additional scene representations from daytime RGB images and uses them to guide translation toward nighttime appearance while better preserving scene semantics.
+**INTO-CPS RoboSAPIENS tool** for unpaired day-to-night image-to-image translation of real-world driving images, guided by inverse-rendered scene geometry, lighting and materials.
 
----
+The implementation accompanies the method described in
 
-## Relation to INTO-CPS
+> Stefanos Pasios and Nikos Nikolaidis, **“Enhancing Unpaired Day-to-Night Image-to-Image Translation via Inverse Rendering,”** in *Proc. 34th European Signal Processing Conference (EUSIPCO)*, 2026, pp. 616–620. [Paper (PDF)](https://eurasip.org/Proceedings/Eusipco/Eusipco2026/pdfs/0000616.pdf).
 
-This repository is part of the INTO-CPS ecosystem and is associated with the **RoboSAPIENS** project (*Robotic Safe Adaptation In Unprecedented Situations*).
+Annotated nighttime data for autonomous-driving perception is scarce, and generative day-to-night models often introduce visual artifacts and **semantic flipping**. The tool repurposes a computer-graphics-guided sim2real translation network, [Enhancing Photorealism Enhancement (EPE)](https://github.com/isl-org/PhotorealismEnhancement), for real-to-real translation: it estimates **albedo, shading, depth, surface normals and shadows** from each daytime image and passes them, as G-buffers, together with semantic labels to the translation network. In the paper, this improves visual quality (CMMD) and semantic consistency over unpaired image-to-image baselines.
 
-It supports research on dependable perception under changing environmental conditions by:
+https://github.com/user-attachments/assets/82f18cc2-20c2-45bb-bb60-cfbe63da6698
 
-- generating nighttime-like images from daytime inputs for data augmentation and perception assessment;
-- using scene geometry, material, and illumination cues to reduce visual artifacts and unintended semantic changes;
-- enabling evaluation of perception systems under changes in illumination without requiring corresponding paired day/night images.
+This repository provides a reusable **perception data-augmentation tool**: convert daytime images or videos to nighttime, export inverse-rendered datasets for training new translation models, and evaluate perception systems under changed illumination without paired day/night images.
 
----
+It is the INTO-CPS version of the research implementation maintained at [stefanos50/Day2Night-Translation](https://github.com/stefanos50/Day2Night-Translation). It focuses on using the tool and preparing training data rather than reproducing every experimental comparison.
 
-## Method Overview
+## Capabilities
 
-The method adapts graphics-guided unpaired image translation to real-world daytime imagery. Rather than translating the RGB image in isolation, an inverse-rendering pipeline estimates several complementary representations:
+| Operation | Description |
+| --- | --- |
+| Inverse rendering | Albedo and shading ([Intrinsic](https://github.com/compphoto/Intrinsic)), depth (MiDaS DPT-Large), surface normals (Omnidata), shadows ([MTMT](https://github.com/eraserNut/MTMT)) at a 957 × 526 working resolution |
+| Semantic labels | User-provided label maps or SegFormer-B5 (Cityscapes) predictions, mapped to material classes by `labeler.py` |
+| Day-to-night translation | ONNX translation model (`cs2dark.onnx`) run with CUDA ONNX Runtime |
+| Video translation | Split a video into frames, translate them, and recombine them into a video |
+| EPE dataset export | G-buffers, images, labels and file lists for training EPE on new target domains |
+| Exported-dataset translation | Translate a previously exported dataset without repeating the inverse rendering (`infer.py`) |
+| Real-time window capture | Experimental translation of a Grand Theft Auto V window towards Mapillary Vistas (`pfd2vistas.onnx`) |
 
-1. **Albedo and shading**, describing appearance and illumination;
-2. **Depth** and **surface normals**, providing scene geometry;
-3. **Shadows**, representing additional illumination structure;
-4. **Semantic labels**, either supplied by the user or estimated using a pretrained SegFormer network.
-
-The RGB image, derived representations (G-buffers), and semantic information are used by the image translation network to produce a nighttime-like image. The repository also supports exporting these intermediate representations for training the [Enhancing Photorealism Enhancement (EPE)](https://github.com/isl-org/PhotorealismEnhancement) framework.
-
-The accompanying paper reports improved visual similarity and semantic consistency relative to the evaluated unpaired translation baselines, measured using CMMD and a semantic segmentation experiment.
-
----
-
-## Repository Structure
+## Project layout
 
 ```text
 robosapiens-Day2Night-Translation/
-├── EPE_Modified/          # modified photorealism-enhancement components
-├── Intrinsic/             # intrinsic image decomposition module
 ├── configurations/
-│   └── config.yaml       # processing, inference and dataset configuration
-├── images/               # input images (PNG)
-├── labels/               # optional semantic label maps
-├── materials/            # paper and additional resources
-├── models/               # location for ONNX translation models
-├── networks/             # neural network architectures
-├── results/              # generated translated images
-├── tmp/                  # intermediate inverse-rendering results
-├── utils/                # supporting utilities
-├── tool.py               # primary inverse-rendering and translation tool
-├── infer.py              # inference using previously exported G-buffers
-├── labeler.py            # semantic-label to material-label mapping
-├── video_splitter.py     # extract input video frames
-├── create_video.py       # combine translated frames into a video
-├── test_MT_util.py       # shadow-estimation utilities
-├── name_append.py        # auxiliary file-naming utility
+│   └── config.yaml        # mode, paths, models, devices, resolution, video and real-time settings
+├── tool.py                # main entry point: inverse rendering + translation or dataset export
+├── infer.py               # translation of an already exported dataset
+├── labeler.py             # semantic-label to material-label mapping
+├── video_splitter.py      # video → frames in images/
+├── create_video.py        # translated frames → video
+├── test_MT_util.py        # shadow-estimation utilities
+├── name_append.py         # auxiliary file-naming utility
+├── EPE_Modified/          # modified EPE components used to train the translation models
+├── Intrinsic/             # intrinsic image decomposition package (installed with pip)
+├── networks/              # MTMT shadow-detection network
+├── utils/                 # supporting utilities
+├── images/                # input daytime PNG images (two Cityscapes samples included)
+├── labels/                # optional label maps with the same file names as images/
+├── results/               # translated images
+├── tmp/                   # intermediate inverse-rendering outputs
+├── models/                # place the ONNX translation models here
+├── materials/             # EUSIPCO 2026 paper
 ├── LICENSE
-├── NOTICE
 ├── CITATION.cff
-├── CONTRIBUTING.md
 └── README.md
 ```
 
-*Pretrained weights are downloaded separately; they are not included in this repository.*
+**Pretrained weights:** the translation and shadow-detection weights are not stored in Git. Download them from [Google Drive](https://drive.google.com/drive/folders/1cTppksDlnIXGAuThhAzBy3xDOp9ezb3p?usp=sharing) and place them as follows:
 
----
+| File | Destination |
+| --- | --- |
+| `cs2dark.onnx`, `pfd2vistas.onnx` | `models/` |
+| `iter_10000.pth`, `resnext_101_32x4d.pth` | repository root |
 
-## Requirements
+The MiDaS, Omnidata, SegFormer and Intrinsic weights are downloaded automatically on the first run, so internet access is needed once.
 
-- **Python 3.8**, as specified by the original project environment.
-- **PyTorch 2.4.1**, **torchvision 0.19.1**, and a compatible CUDA installation (the provided installation example uses CUDA 12.1).
-- An **NVIDIA CUDA GPU** for the current ONNX inference and shadow-estimation paths.
-- [Conda](https://www.anaconda.com/) (recommended), plus the Python dependencies listed below.
-- Internet access for installing dependencies and obtaining additional pretrained models.
+## Install
 
-The implementation was written for a CUDA-based workflow; a CPU-only installation is **not** supported by the current inference path without source changes.
-
----
-
-## Installation
-
-From the root directory of the repository, create the environment and install the dependencies following the original project's instructions:
+Requirements: an NVIDIA GPU with CUDA (the shadow-estimation network and the ONNX inference path run on CUDA only), [Anaconda](https://www.anaconda.com/) or Miniconda, and Python 3.8.
 
 ```bash
+cd /path/to/robosapiens-Day2Night-Translation
 conda create --name day2night python=3.8 -y
 conda activate day2night
 conda install pytorch==2.4.1 torchvision==0.19.1 torchaudio==2.4.1 pytorch-cuda=12.1 -c pytorch -c nvidia
@@ -93,146 +80,111 @@ cd ..
 pip install --force-reinstall cython==0.29.36
 pip install --no-build-isolation git+https://github.com/lucasb-eyer/pydensecrf.git
 pip install transformers==4.46.3 onnxruntime-gpu==1.19.2
-pip install pygetwindow mss opencv-python
+pip install pygetwindow mss opencv-python natsort
 conda install -y -c conda-forge openssl=3.6.2
 ```
 
-The `pydensecrf` source installation may require a C/C++ build toolchain (Microsoft C++ Build Tools on Windows). If an older environment cannot resolve the specified OpenSSL version, use a compatible version supported by the installed Conda channels.
+`pydensecrf` is built from source and needs a C/C++ toolchain ([Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) on Windows).
 
-### Pretrained Models
+## Configure the tool
 
-Download the pretrained weights from the [original project's model folder on Google Drive](https://drive.google.com/drive/folders/1cTppksDlnIXGAuThhAzBy3xDOp9ezb3p?usp=sharing) and place them as follows:
+All scripts read `configurations/config.yaml` through relative paths, so run them from the **repository root**.
 
-| File | Destination |
-|---|---|
-| `cs2dark.onnx` | `models/` |
-| `pfd2vistas.onnx` | `models/` |
-| `iter_10000.pth` | repository root |
-| `resnext_101_32x4d.pth` | repository root |
+| Field | Description |
+| --- | --- |
+| `tool_settings.mode` | `infer` translates images; `process` exports an EPE training dataset (default) |
+| `dataset_settings.images_path`, `labels_path` | Input images and label maps (default `./images/`, `./labels/`) |
+| `dataset_settings.predict_labels` | `True` predicts labels with SegFormer; `False` reads them from `labels_path` |
+| `dataset_settings.processed_dataset_path` | Output of `process` mode (default `./EPE_Dataset/`) |
+| `model_settings.translation_model` | ONNX translation model (default `./models/cs2dark.onnx`) |
+| `model_settings.*_device` | CUDA device of each inverse-rendering model (default `cuda:0`) |
+| `results_settings.translated_images_path` | Output of `infer` mode (default `./results/`) |
+| `image_settings.width`, `height` | Working resolution (default 957 × 526) |
+| `video_settings.video_path`, `video_fps`, `video_export_path` | Video input, frame rate and output file |
+| `realtime.capture_window` | Enable real-time window capture |
 
-Further weights may be downloaded automatically by the component libraries on first use. Keep the filenames and paths expected by the source code unchanged.
+Only **PNG** images are processed. Images and label maps are **resized in place** to the working resolution, so keep copies of the originals.
 
----
+## 1. Translate daytime images
 
-## Datasets
-
-The tool accepts daytime images placed in the `images/` directory. The current main pipeline (`tool.py`) expects **PNG files**. When using existing semantic annotations, place the corresponding label maps in `labels/` with matching filenames and extensions.
-
-The configuration file is **`configurations/config.yaml`** (plural `configurations`). Its key options are:
-
-| Configuration field | Purpose |
-|---|---|
-| `tool_settings.mode` | `process` to prepare inverse-rendered training data, or `infer` to translate images |
-| `dataset_settings.images_path` | input image directory |
-| `dataset_settings.labels_path` | semantic label directory |
-| `dataset_settings.predict_labels` | `True` to predict labels using SegFormer, `False` to read provided labels |
-| `dataset_settings.processed_dataset_path` | output directory for exported training representations |
-| `results_settings.translated_images_path` | translated-image output directory |
-| `model_settings.translation_model` | path to the ONNX image-translation model |
-| `video_settings.*` | video input, frame rate, and output path |
-| `realtime.capture_window` | enable experimental real-time window capture |
-
-The label-to-material conversion is implemented in `labeler.py`; labels from other datasets may require adapting `material_from_gt_label`.
-
----
-
-## Running the Tool
-
-Run the tool from the **repository root** so that its relative paths resolve correctly:
+Place PNG images in `images/` and set `mode: infer`. If semantic annotations exist, place them in `labels/` with the same file names and set `predict_labels: False`; otherwise set `predict_labels: True` to predict them with SegFormer.
 
 ```bash
 python tool.py
 ```
 
-### Preparing Training Data
+Translated images are written to `results/`, and the intermediate G-buffers of the last image to `tmp/`.
 
-1. In `configurations/config.yaml`, set `tool_settings.mode: process`.
-2. Set `dataset_settings.predict_labels: False` if matching ground-truth labels are available; otherwise set it to `True` to use the pretrained semantic segmentation model.
-3. Place PNG images in `images/` and, if needed, their matching label maps in `labels/`.
-4. Run `python tool.py`.
+**Label conventions:** labels from other datasets may not match the material mapping. Adapt `material_from_gt_label` in `labeler.py` if needed.
 
-The tool creates `GBuffers/`, `Images/`, and `Labels/` inside `dataset_settings.processed_dataset_path`, together with dataset index files. These outputs can be used to train EPE by following the [EPE training instructions](https://github.com/isl-org/PhotorealismEnhancement/tree/main/code). **`tool.py` prepares data; it does not itself train the translation model.**
+## 2. Translate a video
 
-### Day-to-Night Inference
-
-1. Set `tool_settings.mode: infer` in `configurations/config.yaml`.
-2. Put input PNG files in `images/`.
-3. Either supply matching semantic maps in `labels/` and set `predict_labels: False`, or set `predict_labels: True` to generate them with SegFormer.
-4. Ensure `model_settings.translation_model` points to an installed ONNX checkpoint (for example, `models/cs2dark.onnx`).
-5. Run:
-
-```bash
-python tool.py
-```
-
-Translated images are saved in the directory defined by `results_settings.translated_images_path` (default: `results/`). The separate `infer.py` script can perform translation using G-buffers and labels previously generated in the processed dataset.
-
-### Video Processing
-
-Set `video_settings.video_path` in the configuration and extract video frames:
+Set `video_settings.video_path`, remove the sample images from `images/` and `results/`, and split the video into PNG frames inside `images/`:
 
 ```bash
 python video_splitter.py
 ```
 
-After processing the extracted frames using `python tool.py`, set `video_settings.video_fps` and `video_settings.video_export_path`, then recombine the translated images:
+Translate the frames as in step 1, then set `video_fps` and `video_export_path` and recombine them:
 
 ```bash
 python create_video.py
 ```
 
-### Synthetic Data / Real-Time Capture
+## 3. Export an EPE training dataset
 
-The original project additionally includes a model that translates Grand Theft Auto V imagery toward the Mapillary Vistas appearance domain. For the experimental capture workflow, configure `realtime.capture_window` and the game window name in `configurations/config.yaml`. This path depends on GUI capture functionality and may require adapting the corresponding imports and platform-specific code in `tool.py`.
+The tool can export a dataset for training EPE on the inverse-rendered G-buffers, for example towards a different nighttime target domain. Place images and their label maps in `images/` and `labels/`, and set `mode: process` and `predict_labels: False`.
 
----
-
-## Reproducibility
-
-- The Python and major framework versions above follow the original project's installation instructions.
-- Inference requires the pretrained weights available through the separately hosted download; they are **not** redistributed here.
-- The configuration specifies input image dimensions (957 × 526 by default) and model/device settings that affect processing.
-- The original paper evaluates translated image quality with **CLIP Maximum Mean Discrepancy (CMMD)** and examines downstream semantic segmentation consistency. Exact replication also depends on the original data and pretrained checkpoints.
-
----
-
-## Known Limitations
-
-- The supplied inference code relies on CUDA tensors and CUDA ONNX Runtime I/O binding; selecting the CPU provider alone is insufficient for CPU-only execution.
-- The main preprocessing code resizes images and label files **in place** according to `image_settings`; keep copies of your original inputs.
-- The main tool processes PNG files; convert other image formats to PNG before running.
-- Existing semantic label conventions may not match the implemented material mapping and can require changes in `labeler.py`.
-- The real-time window-capture section uses platform-specific GUI utilities and has commented-out imports in the current source; it may require code adjustments.
-- Dependencies and pretrained weights from external projects have their own availability and usage conditions.
-
----
-
-## License
-
-This project retains the original **MIT License**. See [LICENSE](LICENSE) for the full license text and the original copyright notice (© 2026 Stefanos Pasios).
-
-The project incorporates or relies upon components from third-party repositories, which may have **separate licensing terms**. See [NOTICE](NOTICE) and consult the corresponding upstream repositories before redistribution. Pretrained model weights and external datasets are subject to their own terms.
-
----
-
-## Acknowledgment
-
-This tool is presented as part of the **RoboSAPIENS** project (*Robotic Safe Adaptation In Unprecedented Situations*), funded by the European Union's Horizon Europe research and innovation programme under grant agreement **No. 101133807**. The views and opinions expressed are those of the authors and do not necessarily reflect those of the European Union or the European Commission.
-
----
-
-## Citation
-
-If you use this tool or its underlying method in your research, please cite the original publication:
-
-```bibtex
-@INPROCEEDINGS{11226280,
-  author    = {Pasios, Stefanos and Nikolaidis, Nikos},
-  booktitle = {2026 34th European Signal Processing Conference (EUSIPCO)},
-  title     = {Enhancing Unpaired Day-to-Night Image-to-Image Translation via Inverse Rendering},
-  year      = {2026},
-  pages     = {616--620}
-}
+```bash
+python tool.py
 ```
 
-The [paper is also available in the EUSIPCO 2026 proceedings](https://eurasip.org/Proceedings/Eusipco/Eusipco2026/pdfs/0000616.pdf).
+The output folder (`processed_dataset_path`) contains `GBuffers/`, `Images/`, `Labels/`, `data.txt` and `data.csv`. Each `data.txt` line also refers to a `Robust/` folder that the tool **does not create**: fill it with [MSeg](https://github.com/mseg-dataset/mseg-semantic) predictions of the images or, to skip MSeg, with copies of the RGB images from `Images/`. Then follow the [EPE training instructions](https://github.com/isl-org/PhotorealismEnhancement/tree/main/code); the components modified for this work are in `EPE_Modified/`.
+
+## 4. Translate an exported dataset
+
+To translate a dataset exported in step 3 without repeating the inverse rendering, keep `processed_dataset_path` pointing to it and run:
+
+```bash
+python infer.py
+```
+
+`infer.py` reads `Images/`, `GBuffers/` and `Labels/` from the exported dataset and writes the translated images to `results/`.
+
+## 5. Real-time translation of a game window (optional)
+
+`pfd2vistas.onnx` translates Grand Theft Auto V frames towards the Mapillary Vistas real-world dataset. To apply it to a running game window, set `mode: infer`, `translation_model: ./models/pfd2vistas.onnx` and `capture_window: True`, then run `python tool.py`. Press `Esc` to stop.
+
+In the current code the `pygetwindow` and `mss` imports at the top of `tool.py` are commented out and must be enabled, and the window title is fixed to `"Grand Theft Auto V"` in `tool.py`; the `realtime.window_name` setting is not used. Window capture relies on Windows-specific utilities.
+
+## Artifacts, configuration and limitations
+
+Pretrained weights and datasets are excluded from Git. The inverse-rendering models are tied to CUDA devices, and the ONNX path uses CUDA I/O binding, so CPU-only execution requires source changes. Quality depends on how well the input labels match the material mapping and on the target domain of the translation model. Replicating the paper's CMMD and semantic-segmentation results also requires the original datasets and checkpoints; see the paper in `materials/` for the experimental setup.
+
+## INTO-CPS and RoboSAPIENS context
+
+This tool supports research on dependable perception under changing environmental conditions by:
+
+- generating nighttime-like images from daytime inputs for data augmentation and perception assessment;
+- using scene geometry, material, and illumination cues to reduce visual artifacts and unintended semantic changes;
+- enabling evaluation of perception systems under changes in illumination without requiring corresponding paired day/night images.
+
+The project is presented through the [INTO-CPS Association](https://github.com/INTO-CPS-Association) as part of the **RoboSAPIENS** (*Robotic Safe Adaptation In unprecedented Situations*) software collection.
+
+## Attribution and license
+
+The associated research was supported by the **RoboSAPIENS** project, funded by the European Union's Horizon Europe research and innovation programme under grant agreement **No. 101133807**.
+
+The software is distributed under the MIT License (© 2026 Stefanos Pasios); preserve attributions and check license compatibility with any assets or third-party code added to this repository. The bundled `Intrinsic/` package keeps its own license ([`Intrinsic/LICENSE`](Intrinsic/LICENSE)), which permits **academic use only**. EPE, MTMT, the pretrained weights and external datasets are subject to their own terms. For scholarly use, cite the EUSIPCO 2026 paper above and the repository's `CITATION.cff` software citation.
+
+### BibTeX
+
+```bibtex
+@inproceedings{pasios2026day2night,
+  author    = {Stefanos Pasios and Nikos Nikolaidis},
+  title     = {Enhancing Unpaired Day-to-Night Image-to-Image Translation via Inverse Rendering},
+  booktitle = {Proc. 34th European Signal Processing Conference (EUSIPCO)},
+  pages     = {616--620},
+  year      = {2026}
+}
+```
