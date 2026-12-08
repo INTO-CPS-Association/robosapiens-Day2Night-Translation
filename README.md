@@ -1,4 +1,4 @@
-# RoboSAPIENS-Day2Night: INTO-CPS Case Study for Day-to-Night Image Translation
+# RoboSAPIENS-Day2Night: Day-to-Night Image Translation
 
 RoboSAPIENS-Day2Night presents an open-source tool for **unpaired day-to-night image-to-image translation using inverse rendering**, based on the work *Enhancing Unpaired Day-to-Night Image-to-Image Translation via Inverse Rendering* by Stefanos Pasios and Nikos Nikolaidis (EUSIPCO 2026). It generates additional scene representations from daytime RGB images and uses them to guide translation toward nighttime appearance while better preserving scene semantics.
 
